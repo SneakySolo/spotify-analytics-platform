@@ -33,5 +33,5 @@ build/
 ### VS Code ###
 .vscode/
 
-# Local interview-preparation notes; intentionally not committed.
-docs/interview-prep/
+# Project documentation and working notes; intentionally not committed.
+docs/
