@@ -188,10 +188,3 @@ Redis is a performance cache, not durable application storage. Losing it after a
 ## Current scope
 
 This version intentionally works with a bounded Spotify sample: the four collection endpoints request up to 50 items each, alongside one profile request. It does not fetch saved-library tracks, build a Wrap history table, paginate these endpoints, or run generation as a background job. Those limits keep the request path understandable and make the performance characteristics easier to measure.
-
-## Documentation
-
-- [`docs/A-Z-WALKTHROUGH.md`](docs/A-Z-WALKTHROUGH.md) - complete request trace from browser click to JSON response
-- [`docs/ARCHITECTURE-AND-FLOWS.md`](docs/ARCHITECTURE-AND-FLOWS.md) - system shape, security, storage, caching, pooling, and concurrency
-- [`docs/CLASS-AND-FUNCTION-REFERENCE.md`](docs/CLASS-AND-FUNCTION-REFERENCE.md) - class-by-class responsibilities and call relationships
-- [`docs/INTERVIEW-QUICK-RECALL.md`](docs/INTERVIEW-QUICK-RECALL.md) - concise explanations of design choices, trade-offs, and edge cases
