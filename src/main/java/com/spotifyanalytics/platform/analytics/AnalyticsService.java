@@ -13,17 +13,33 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+/**
+ * Turns the raw Spotify data collected by {@code SpotifyClient} into the metrics
+ * and story sections returned by {@code WrapResult}.
+ *
+ * {@code WrapController} is the entry point: it fetches a {@code SpotifySnapshot},
+ * passes it here for in-memory analysis, and returns the result to the browser.
+ * This service does not call Spotify or Redis itself; it only transforms the
+ * snapshot and records when a metric cannot be calculated from the available data.
+ */
 @Service
 public class AnalyticsService {
     /** Maximum gap accepted when estimating one consecutive listening interval. */
     public static final long LISTENING_GAP_TOLERANCE_MS = 30_000L;
 
+    /**
+     * Builds one complete Wrap from the long-term, short-term, artist, and
+     * recently-played collections in the snapshot.
+     */
     public WrapResult analyze(SpotifySnapshot snapshot) {
+        // SpotifyClient creates the snapshot, but safe(...) keeps missing optional
+        // collections from turning an incomplete Spotify response into an error.
         List<SpotifySnapshot.Track> longTracks = safe(snapshot.longTermTracks());
         List<SpotifySnapshot.Track> shortTracks = safe(snapshot.shortTermTracks());
         List<SpotifySnapshot.Artist> artists = safe(snapshot.longTermArtists());
         List<SpotifySnapshot.PlayedTrack> recent = deduplicateRecent(snapshot.recentlyPlayed());
 
+        // The Wrap shows only the first five long-term tracks and artists.
         List<SpotifySnapshot.Track> topTracks = new ArrayList<>();
         for (int i = 0; i < longTracks.size() && i < 5; i = i + 1) {
             topTracks.add(longTracks.get(i));
@@ -34,6 +50,7 @@ public class AnalyticsService {
             topArtists.add(artists.get(i));
         }
 
+        // Count distinct IDs in the recent sample, rather than counting repeated plays.
         Set<String> uniqueTrackIds = new HashSet<>();
         Set<String> uniqueAlbumIds = new HashSet<>();
 
@@ -52,6 +69,8 @@ public class AnalyticsService {
             }
         }
 
+        // These metrics are estimates because Spotify gives us timestamps and track
+        // durations, not a verified total of how long the user actually listened.
         WrapResult.Metric recentEstimatedTime = estimatedTime(recent);
         WrapResult.Metric yearEstimatedTime = estimatedYearListeningTime(recent, LocalDate.now(ZoneOffset.UTC));
         WrapResult.Metric uniqueTracksMetric = countMetric(
@@ -65,6 +84,7 @@ public class AnalyticsService {
                 "Unique albums in the available recent sample."
         );
 
+        // Each helper creates one section of the final object consumed by wrap.html.
         return new WrapResult(
                 snapshot.profile(),
                 topTracks,
@@ -84,10 +104,12 @@ public class AnalyticsService {
         );
     }
 
+    /** Wraps a count in the common metric shape used by the UI. */
     private WrapResult.Metric countMetric(int value, String unit, String note) {
         return new WrapResult.Metric((double) value, unit, true, note);
     }
 
+    /** Finds the most common UTC hour and weekday in the recent listening sample. */
     private WrapResult.ListeningRoutine listeningRoutine(List<SpotifySnapshot.PlayedTrack> recent) {
         if (recent.isEmpty()) {
             return new WrapResult.ListeningRoutine(
@@ -97,6 +119,8 @@ public class AnalyticsService {
                     "No recent listening timestamps were available."
             );
         } else {
+            // These maps are frequency tables: each timestamp contributes once to
+            // its hour and once to its day.
             Map<Integer, Long> hours = new HashMap<>();
             Map<DayOfWeek, Long> days = new HashMap<>();
 
@@ -116,6 +140,7 @@ public class AnalyticsService {
                 }
             }
 
+            // When two values tie, choose the earlier hour/day so the result is stable.
             int bestHour = 0;
             long bestHourCount = -1L;
             for (Map.Entry<Integer, Long> entry : hours.entrySet()) {
@@ -146,6 +171,7 @@ public class AnalyticsService {
         }
     }
 
+    /** Finds the artist that occupies the largest share of recent played tracks. */
     private WrapResult.ComfortArtist comfortArtist(List<SpotifySnapshot.PlayedTrack> recent) {
         Map<String, List<SpotifySnapshot.Artist>> artists = new HashMap<>();
 
@@ -173,6 +199,7 @@ public class AnalyticsService {
         if (artists.isEmpty()) {
             return new WrapResult.ComfortArtist(null, unavailable("percent", "No recent artist data was available."));
         } else {
+            // Group size is the number of recent sample entries associated with an artist.
             List<SpotifySnapshot.Artist> most = new ArrayList<>();
             int total = 0;
 
@@ -195,7 +222,11 @@ public class AnalyticsService {
         }
     }
 
-    /** Adds only intervals where the next event plausibly follows the current track. */
+    /**
+     * Estimates listening time by connecting consecutive recent-play events.
+     * A gap is accepted only when it fits inside the current track duration plus
+     * a small tolerance, which filters out long breaks between listening sessions.
+     */
     public WrapResult.Metric estimatedTime(List<SpotifySnapshot.PlayedTrack> events) {
         List<SpotifySnapshot.PlayedTrack> ordered = deduplicateRecent(events);
 
@@ -204,6 +235,8 @@ public class AnalyticsService {
         } else {
             long total = 0L;
 
+            // The timestamp of the next event is used as the observed end of the
+            // current track. We cap it at the track duration to avoid over-counting.
             for (int i = 0; i < ordered.size() - 1; i = i + 1) {
                 SpotifySnapshot.PlayedTrack current = ordered.get(i);
                 SpotifySnapshot.PlayedTrack next = ordered.get(i + 1);
@@ -240,6 +273,8 @@ public class AnalyticsService {
         List<SpotifySnapshot.PlayedTrack> ordered = deduplicateRecent(events);
         Map<LocalDate, Long> dailyMilliseconds = new HashMap<>();
 
+        // Store listening estimates by UTC calendar day so one unusually active
+        // day does not get treated as the user's typical daily amount.
         for (int i = 0; i < ordered.size() - 1; i = i + 1) {
             SpotifySnapshot.PlayedTrack current = ordered.get(i);
             SpotifySnapshot.PlayedTrack next = ordered.get(i + 1);
@@ -271,6 +306,8 @@ public class AnalyticsService {
                 totalMs = totalMs + ms;
             }
 
+            // Project the average observed day across the part of the year the Wrap
+            // represents, instead of pretending the short sample is a full year.
             double averageMs = (double) totalMs / dailyMilliseconds.size();
             long dailyAverage = Math.round(averageMs);
 
@@ -291,17 +328,23 @@ public class AnalyticsService {
         }
     }
 
+    /** Counts each genre once per artist, then returns the five most common genres. */
     private List<WrapResult.GenreCount> genres(List<SpotifySnapshot.Artist> artists) {
         Map<String, Integer> counts = new HashMap<>();
         for (SpotifySnapshot.Artist artist : artists) new HashSet<>(safe(artist.genres())).forEach(g -> { if (g != null && !g.isBlank()) counts.merge(g, 1, Integer::sum); });
         return counts.entrySet().stream().sorted(Map.Entry.<String,Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey())).limit(5).map(e -> new WrapResult.GenreCount(e.getKey(), e.getValue())).toList();
     }
 
+    /** Returns long-term tracks that are absent from the user's short-term top tracks. */
     private List<SpotifySnapshot.Track> hiddenGems(List<SpotifySnapshot.Track> longTracks, List<SpotifySnapshot.Track> shortTracks) {
         Set<String> current = shortTracks.stream().map(this::id).filter(Objects::nonNull).collect(Collectors.toSet());
         return longTracks.stream().filter(t -> id(t) != null && !current.contains(id(t))).limit(5).toList();
     }
 
+    /**
+     * Measures how evenly the long-term top-track sample is spread across artists.
+     * Shannon entropy is normalized to a percentage so the UI can display it easily.
+     */
     private WrapResult.Metric diversity(List<SpotifySnapshot.Track> tracks) {
         Map<String, Long> counts = new HashMap<>();
 
@@ -331,6 +374,8 @@ public class AnalyticsService {
                 total = total + count;
             }
 
+            // Shannon entropy is low when one artist dominates and higher when
+            // tracks are distributed more evenly across artists.
             double entropy = 0.0;
             for (long count : counts.values()) {
                 double p = count / (double) total;
@@ -347,6 +392,10 @@ public class AnalyticsService {
         }
     }
 
+    /**
+     * Compares long-term and short-term track IDs to show taste change and discoveries.
+     * The difference percentage is one minus Jaccard similarity of the two sets.
+     */
     private WrapResult.TasteChanges tasteChanges(List<SpotifySnapshot.Track> longTracks, List<SpotifySnapshot.Track> shortTracks) {
         Set<String> longIds = ids(longTracks);
         Set<String> shortIds = ids(shortTracks);
@@ -378,6 +427,8 @@ public class AnalyticsService {
                 }
             }
 
+            // A larger intersection means the two periods look more alike, so the
+            // difference percentage is the complement of their similarity.
             double shiftPercent = (1.0 - (double) intersection.size() / union.size()) * 100.0;
             WrapResult.Metric shiftMetric = new WrapResult.Metric(
                     shiftPercent,
@@ -395,6 +446,7 @@ public class AnalyticsService {
         }
     }
 
+    /** Measures repetition as duplicate track entries in the recent sample. */
     private WrapResult.Metric replay(List<SpotifySnapshot.PlayedTrack> recent) {
         Set<String> ids = new HashSet<>();
         int n = 0;
@@ -410,6 +462,8 @@ public class AnalyticsService {
         if (n == 0) {
             return unavailable("percent", "No valid recent listening events were returned.");
         } else {
+            // This is repetition inside the returned sample, not Spotify's lifetime
+            // play count, which is not included in the API response used here.
             double repeatPercent = (n - ids.size()) * 100.0 / n;
             return new WrapResult.Metric(
                     repeatPercent,
@@ -420,6 +474,10 @@ public class AnalyticsService {
         }
     }
 
+    /**
+     * Removes duplicate track/timestamp pairs, discards incomplete events, and
+     * sorts the remaining events chronologically for interval calculations.
+     */
     private List<SpotifySnapshot.PlayedTrack> deduplicateRecent(List<SpotifySnapshot.PlayedTrack> input) {
         List<SpotifySnapshot.PlayedTrack> safeInput = safe(input);
         Map<String, SpotifySnapshot.PlayedTrack> uniqueByKey = new LinkedHashMap<>();
@@ -432,6 +490,8 @@ public class AnalyticsService {
                 continue;
             }
 
+            // Spotify may return the same event more than once; this key preserves
+            // separate plays of the same track when their timestamps differ.
             String key = id(item.track()) + "|" + item.playedAt();
             if (!uniqueByKey.containsKey(key)) {
                 uniqueByKey.put(key, item);
@@ -443,6 +503,7 @@ public class AnalyticsService {
         return result;
     }
 
+    /** Extracts valid track IDs for set-based comparisons. */
     private Set<String> ids(List<SpotifySnapshot.Track> tracks) {
         Set<String> result = new HashSet<>();
 
@@ -456,6 +517,7 @@ public class AnalyticsService {
         return result;
     }
 
+    /** Returns a track ID without dereferencing a missing track object. */
     private String id(SpotifySnapshot.Track t) {
         if (t == null) {
             return null;
@@ -464,10 +526,12 @@ public class AnalyticsService {
         }
     }
 
+    /** Represents a metric that could not be calculated from the available sample. */
     private WrapResult.Metric unavailable(String unit, String note) {
         return new WrapResult.Metric(null, unit, false, note);
     }
 
+    /** Converts a nullable Spotify collection into an empty collection when absent. */
     private <T> List<T> safe(List<T> values) {
         if (values == null) {
             return List.of();
@@ -477,6 +541,10 @@ public class AnalyticsService {
         }
     }
 
+    /**
+     * Maps Spotify's many specific genre labels into a small set of categories
+     * used by the Wrap presentation.
+     */
     public static String normalizeGenre(String genre) {
         String value;
         if (genre == null) {
