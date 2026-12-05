@@ -15,6 +15,11 @@ import java.io.IOException;
 @Component
 public class OAuthSuccessHandler implements AuthenticationSuccessHandler {
 
+    /**
+     * NOTE : OAuth2AuthorizedClientService is a spring provided storage service
+     * for OAuth2 authorized clients.
+     * It keeps stuff like Access token, refresh token, etc
+     */
     private final OAuth2AuthorizedClientService clients;
     private final SpotifyConnectionRepository repository;
     private final TokenCryptoService crypto;
@@ -34,30 +39,37 @@ public class OAuthSuccessHandler implements AuthenticationSuccessHandler {
             HttpServletResponse response,
             Authentication authentication) throws IOException {
         OAuth2AuthenticationToken login =
-                (OAuth2AuthenticationToken) authentication;
+                (OAuth2AuthenticationToken) authentication; // we convert the authentication obj as an OAuth specific object
         OAuth2AuthorizedClient client =
-                clients.loadAuthorizedClient("spotify", login.getName());
-        OAuth2User user = login.getPrincipal();
+                clients.loadAuthorizedClient("spotify", login.getName()); // we get the Spotify OAuth2 client associated with this user
 
+        // get the user and user id
+        OAuth2User user = login.getPrincipal();
         String userId = user.getAttribute("id");
+
         if (userId == null) {
             throw new IllegalStateException("Spotify profile did not include an id");
         }
 
-        String refreshToken = client.getRefreshToken() == null
-                ? null
-                : crypto.encrypt(client.getRefreshToken().getTokenValue());
+        // get those tokens and encrypt them
         String accessToken = crypto.encrypt(client.getAccessToken().getTokenValue());
+        String refreshToken = null;
 
+        if (client.getRefreshToken() != null) {
+            refreshToken = crypto.encrypt(client.getRefreshToken().getTokenValue());
+        }
+
+        // see if whether the user already exist or not
         SpotifyConnection connection = repository.findById(userId).orElse(null);
-        if (connection == null) {
+        if (connection == null) { // if new user then create a record
             repository.save(new SpotifyConnection(
                     userId,
                     user.getAttribute("display_name"),
                     accessToken,
                     refreshToken,
                     client.getAccessToken().getExpiresAt()));
-        } else {
+        }
+        else { // if already a user then update those records
             connection.updateTokens(
                     accessToken,
                     refreshToken,
@@ -65,6 +77,6 @@ public class OAuthSuccessHandler implements AuthenticationSuccessHandler {
             repository.save(connection);
         }
 
-        response.sendRedirect("/wrap?autogenerate=1");
+        response.sendRedirect("/wrap?autogenerate=1"); // at last, send them to the wrap page
     }
 }

@@ -29,6 +29,7 @@ public class WrapResult {
                       List<SpotifySnapshot.Track> hiddenGems, ListeningRoutine listeningRoutine,
                       ComfortArtist comfortArtist, Metric tasteDiversityScore,
                       TasteChanges tasteChanges, Metric replayIntensityScore, String outro) {
+
         this.profile = profile; this.topTracks = topTracks; this.topArtists = topArtists;
         this.estimatedListeningTime = estimatedListeningTime; this.estimatedYearListeningTime = estimatedYearListeningTime; this.totalTracksListened = totalTracksListened;
         this.totalAlbumsListened = totalAlbumsListened; this.topGenres = topGenres; this.hiddenGems = hiddenGems;
