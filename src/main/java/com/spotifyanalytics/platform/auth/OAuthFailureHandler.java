@@ -19,12 +19,17 @@ public class OAuthFailureHandler implements AuthenticationFailureHandler {
             HttpServletRequest request,
             HttpServletResponse response,
             AuthenticationException exception) throws IOException, ServletException {
-        String errorCode = "login_failed";
+
+        String errorCode = "login_failed"; // generic message
+
+        // see if it's an OAuth related exception or not
         if (exception instanceof OAuth2AuthenticationException oauthException
                 && oauthException.getError() != null
                 && oauthException.getError().getErrorCode() != null) {
-            errorCode = oauthException.getError().getErrorCode();
+            errorCode = oauthException.getError().getErrorCode(); // if yes then use an apt error code
         }
+
+        // send to the wrap webpage but with an error message
         response.sendRedirect("/wrap?oauth_error="
                 + URLEncoder.encode(errorCode, StandardCharsets.UTF_8));
     }

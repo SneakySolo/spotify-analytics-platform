@@ -63,9 +63,12 @@ Browser GET /wrap
 **Does:** returns the Thymeleaf view name `index`.  
 **Returns/passes next:** `templates/index.html` is rendered.
 
-`SecurityConfig.securityFilterChain(HttpSecurity)` permits `/`, `/wrap`, `/api/me`, `/api/csrf`, `/css/**`, `/js/**`, `/oauth2/**`, `/login/**`, and `/actuator/health`. The page is therefore visible before login.
+`SecurityConfig.securityFilterChain(HttpSecurity)` permits `/`, `/wrap`, `/api/me`, `/api/csrf`, `/css/**`, `/js/**`, `/oauth2/**`, `/login/**`, and `/actuator/health`. 
+The page is therefore visible before login.
 
-The `#start-wrap` button in `index.html` calls `fetch('/api/me')`. A successful authenticated response sends the browser to `/wrap?autogenerate=1`. Any unauthenticated response or fetch failure sends it to `/oauth2/authorization/spotify`.
+The `#start-wrap` button in `index.html` calls `fetch('/api/me')`. 
+A successful authenticated response sends the browser to `/wrap?autogenerate=1`. 
+Any unauthenticated response or fetch failure sends it to `/oauth2/authorization/spotify`.
 
 ## 3. The browser checks login state
 

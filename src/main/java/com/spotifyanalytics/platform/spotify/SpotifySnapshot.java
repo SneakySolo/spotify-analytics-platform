@@ -17,14 +17,15 @@ public record SpotifySnapshot(
                         .map(track -> new PlayedTrack(track, Instant.EPOCH)).toList());
     }
 
-    public record Profile(String displayName, String imageUrl) {}
-
     public record Artist(String id, String name, List<String> genres, String imageUrl) {
         public Artist {
-            genres = genres == null ? List.of() : List.copyOf(genres);
+            if (genres == null) {
+                genres = List.of();
+            } else {
+                genres = List.copyOf(genres);
+            }
         }
     }
-    public record Album(String id, String name, String imageUrl) {}
 
     public record Track(String id, String name, int durationMs, Artist artist,
                         String albumId, String albumName, String imageUrl) {
@@ -32,6 +33,10 @@ public record SpotifySnapshot(
             return new Album(albumId, albumName, imageUrl);
         }
     }
+
+    public record Profile(String displayName, String imageUrl) {}
+
+    public record Album(String id, String name, String imageUrl) {}
 
     public record PlayedTrack(Track track, Instant playedAt) {}
 }

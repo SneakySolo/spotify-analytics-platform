@@ -18,13 +18,16 @@ import java.util.Map;
 @RestController
 @RequestMapping("/wraps")
 public class WrapController {
-    private final StringRedisTemplate redis;
+
+    private final StringRedisTemplate redis; // this is used to communicate with Redis and store/retrieve strings
     private final ObjectMapper mapper;
     private final SpotifyClient spotify;
     private final AnalyticsService analytics;
     private final Duration cacheTtl;
     private final boolean disableWrapCache;
 
+    // injects the config value from application.yml or env variable
+    // also we disable redis if we wanted to check latency, by default redis is enabled
     public WrapController(StringRedisTemplate redis, ObjectMapper mapper, SpotifyClient spotify,
                           AnalyticsService analytics,
                           @Value("${cache.wrap.ttl:15m}") Duration cacheTtl,
@@ -39,12 +42,12 @@ public class WrapController {
 
     @PostMapping
     public ResponseEntity<?> generate(OAuth2AuthenticationToken authentication) {
-        String key = "spotify_wrap:" + authentication.getName();
+        String key = "spotify_wrap:" + authentication.getName(); // we create a redis key, ex - spotify_wrap:12345678
         if (!disableWrapCache) {
             try {
-                String cached = redis.opsForValue().get(key);
-                if (cached != null) {
-                    JsonNode cachedResult = mapper.readTree(cached);
+                String cached = redis.opsForValue().get(key); // get the cache warp for the user
+                if (cached != null) { // if there
+                    JsonNode cachedResult = mapper.readTree(cached); // then we convert the JSON string to JsonNode
                     return ResponseEntity.ok(cachedResult);
                 }
             }
@@ -53,17 +56,18 @@ public class WrapController {
             }
         }
 
+        // if wrap is not found in cache, then
         try {
-            WrapResult result = analytics.analyze(spotify.fetch(authentication));
+            WrapResult result = analytics.analyze(spotify.fetch(authentication)); // fetch the users spotify data and pass it to analytics module
             if (!disableWrapCache) {
                 try {
-                    redis.opsForValue().set(key, mapper.writeValueAsString(result), cacheTtl);
+                    redis.opsForValue().set(key, mapper.writeValueAsString(result), cacheTtl); // if done, then converts the Java object into a JSON string and then save to redis with ttl of 15 minutes
                 }
                 catch (Exception ignored) {
                     // A cache write failure must not fail Wrap generation.
                 }
             }
-            return ResponseEntity.ok(result);
+            return ResponseEntity.ok(result); // return the result
         }
         catch (SpotifyTokenService.ReauthRequiredException exception) {
             return ResponseEntity.status(401).body(Map.of(
