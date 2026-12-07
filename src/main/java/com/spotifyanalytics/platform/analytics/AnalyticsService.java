@@ -32,8 +32,8 @@ public class AnalyticsService {
      * recently-played collections in the snapshot.
      */
     public WrapResult analyze(SpotifySnapshot snapshot) {
-        // SpotifyClient creates the snapshot, but safe(...) keeps missing optional
-        // collections from turning an incomplete Spotify response into an error.
+        // SpotifyClient creates the snapshot
+        // safe(...) keeps missing optional collections from turning an incomplete Spotify response into an error.
         List<SpotifySnapshot.Track> longTracks = safe(snapshot.longTermTracks());
         List<SpotifySnapshot.Track> shortTracks = safe(snapshot.shortTermTracks());
         List<SpotifySnapshot.Artist> artists = safe(snapshot.longTermArtists());

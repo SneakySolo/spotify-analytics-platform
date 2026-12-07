@@ -53,7 +53,7 @@ public class SpotifyTokenService { // responsible for managing Spotify access & 
         try {
             String credentials = clientId + ":" + clientSecret; // the format is 'client_id:client_secret'
             String basicAuth = Base64.getEncoder().encodeToString(
-                    credentials.getBytes(StandardCharsets.UTF_8)); // convert cred into bytes ad encode using base64, as spotify req auth
+                    credentials.getBytes(StandardCharsets.UTF_8)); // convert cred into bytes and encode using base64, as spotify req auth
             String refreshToken = crypto.decrypt(
                     connection.getRefreshTokenCiphertext()); // get the ency refresh token from db and decrypt it
 
